@@ -3,24 +3,45 @@ import pickle
 import os
 import requests
 
+# -----------------------------
 # Page config
+# -----------------------------
 st.set_page_config(
     page_title="Movie Recommender",
     page_icon="🎬",
     layout="wide"
 )
 
-# Load data
+# -----------------------------
+# Paths
+# -----------------------------
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+movies_path = os.path.join(BASE_DIR, "movies.pkl")
+similarity_path = os.path.join(BASE_DIR, "similarity.pkl")
 
-movies = pickle.load(open(os.path.join(BASE_DIR, "movies.pkl"), "rb"))
-similarity = pickle.load(open(os.path.join(BASE_DIR, "similarity.pkl"), "rb"))
+# -----------------------------
+# Load movies
+# -----------------------------
+movies = pickle.load(open(movies_path, "rb"))
 
-# ⚠️ ADD YOUR API KEY HERE
+# -----------------------------
+# Load similarity (now a small top-k dict, not a full NxN matrix,
+# so it's small enough to commit straight to GitHub)
+# -----------------------------
+@st.cache_resource
+def load_similarity():
+    return pickle.load(open(similarity_path, "rb"))
+
+similarity = load_similarity()
+
+# -----------------------------
+# TMDB API KEY
+# -----------------------------
 API_KEY = "799827beb9851789de42414cfa1542c8"
 
-
-# ✅ Cached poster fetch (VERY IMPORTANT for Streamlit)
+# -----------------------------
+# Poster fetch function
+# -----------------------------
 @st.cache_data
 def fetch_poster(movie_id):
     try:
@@ -28,39 +49,38 @@ def fetch_poster(movie_id):
         response = requests.get(url, timeout=5)
 
         if response.status_code != 200:
-            return "https://via.placeholder.com/300x450?text=Not+Found"
+            return "https://placehold.co/300x450?text=Not+Found"
 
         data = response.json()
-
         poster_path = data.get("poster_path")
 
         if poster_path:
             return "https://image.tmdb.org/t/p/w500" + poster_path
         else:
-            return "https://via.placeholder.com/300x450?text=No+Poster"
+            return "https://placehold.co/300x450?text=No+Poster"
 
-    except:
-        return "https://via.placeholder.com/300x450?text=Error"
+    except Exception:
+        return "https://placehold.co/300x450?text=Error"
 
+# -----------------------------
 # Recommendation function
+# -----------------------------
 def recommend(movie):
     try:
         movie_index = movies[movies['title'] == movie].index[0]
 
-        distances = similarity[movie_index]
-
-        movie_list = sorted(
-            list(enumerate(distances)),
-            reverse=True,
-            key=lambda x: x[1]
-        )[1:6]
+        # similarity[movie_index] is a list of (idx, score) tuples,
+        # already sorted and limited to top-k, since this came from
+        # the top-k dict built in recommender.py
+        movie_list = similarity[movie_index][:5]
 
         recommended_movies = []
         recommended_posters = []
 
         for i in movie_list:
-            movie_id = movies.iloc[i[0]].movie_id
-            recommended_movies.append(movies.iloc[i[0]].title)
+            idx = i[0]
+            movie_id = movies.iloc[idx].movie_id
+            recommended_movies.append(movies.iloc[idx].title)
             recommended_posters.append(fetch_poster(movie_id))
 
         return recommended_movies, recommended_posters
@@ -69,8 +89,9 @@ def recommend(movie):
         st.error(f"Recommendation Error: {e}")
         return [], []
 
-
+# -----------------------------
 # UI
+# -----------------------------
 st.title("🎬 Movie Recommendation System")
 
 selected_movie = st.selectbox(

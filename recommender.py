@@ -1,5 +1,5 @@
 import numpy as np
-import pandas as pd 
+import pandas as pd
 import ast
 import pickle
 
@@ -18,7 +18,7 @@ merged_df = movies.merge(credits, on='title')
 # ----------------------------
 # 2. Select Important Columns
 # ----------------------------
-final_data = merged_df[['movie_id','title','overview','genres','keywords','cast','crew']]
+final_data = merged_df[['movie_id', 'title', 'overview', 'genres', 'keywords', 'cast', 'crew']]
 
 final_data.dropna(inplace=True)
 
@@ -45,10 +45,10 @@ final_data['crew'] = final_data['crew'].apply(fetch_director)
 final_data['overview'] = final_data['overview'].apply(lambda x: x.split())
 
 # remove spaces inside names
-final_data['genres'] = final_data['genres'].apply(lambda x: [i.replace(" ","") for i in x])
-final_data['keywords'] = final_data['keywords'].apply(lambda x: [i.replace(" ","") for i in x])
-final_data['cast'] = final_data['cast'].apply(lambda x: [i.replace(" ","") for i in x])
-final_data['crew'] = final_data['crew'].apply(lambda x: [i.replace(" ","") for i in x])
+final_data['genres'] = final_data['genres'].apply(lambda x: [i.replace(" ", "") for i in x])
+final_data['keywords'] = final_data['keywords'].apply(lambda x: [i.replace(" ", "") for i in x])
+final_data['cast'] = final_data['cast'].apply(lambda x: [i.replace(" ", "") for i in x])
+final_data['crew'] = final_data['crew'].apply(lambda x: [i.replace(" ", "") for i in x])
 
 # ----------------------------
 # 5. Create Tags
@@ -61,13 +61,13 @@ final_data['tags'] = (
     final_data['crew']
 )
 
-new_df = final_data[['movie_id','title','tags']].copy()
+new_df = final_data[['movie_id', 'title', 'tags']].copy()
 
 new_df['tags'] = new_df['tags'].apply(lambda x: " ".join(x))
 new_df['tags'] = new_df['tags'].str.lower()
 
 # ----------------------------
-# 6. Stemming (IMPORTANT FIX ORDER)
+# 6. Stemming
 # ----------------------------
 ps = PorterStemmer()
 
@@ -86,11 +86,10 @@ vectors = cv.fit_transform(new_df['tags']).toarray()
 similarity = cosine_similarity(vectors)
 
 # ----------------------------
-# 8. Recommendation Function
+# 8. Recommendation Function (for local testing only)
 # ----------------------------
 def recommend(movie):
     movie_index = new_df[new_df['title'] == movie].index[0]
-
     distances = similarity[movie_index]
 
     movies_list = sorted(
@@ -108,9 +107,27 @@ def recommend(movie):
 recommend('Batman Begins')
 
 # ----------------------------
-# 10. Save Model Data
+# 10. Build a SMALL top-k similarity lookup instead of the full matrix
+#     (full NxN matrix was ~176MB -> too big for GitHub's 100MB limit)
+#     We only ever use the top 5 recommendations in the app, so storing
+#     the top 20 per movie gives headroom while keeping the file tiny.
+# ----------------------------
+TOP_K = 20
+
+top_k_similarity = {}
+for i in range(similarity.shape[0]):
+    scored = sorted(
+        list(enumerate(similarity[i])),
+        reverse=True,
+        key=lambda x: x[1]
+    )[1:TOP_K + 1]  # skip index 0, which is the movie itself
+    top_k_similarity[i] = scored  # list of (movie_index, score) tuples
+
+# ----------------------------
+# 11. Save Model Data (small files only)
 # ----------------------------
 pickle.dump(new_df, open('movies.pkl', 'wb'))
-pickle.dump(similarity, open('similarity.pkl', 'wb'))
+pickle.dump(top_k_similarity, open('similarity.pkl', 'wb'))
 
 print(new_df['title'].values)
+print(f"Done. similarity.pkl now stores only top-{TOP_K} neighbors per movie (should be just a few MB).")
