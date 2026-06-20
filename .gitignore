@@ -1,0 +1,7 @@
+venv/
+model/similarity.pkl
+similarity.pkl
+__pycache__/
+*.pklvenv/
+model/similarity.pkl
+similarity.pkl
