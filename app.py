@@ -3,45 +3,27 @@ import pickle
 import os
 import requests
 
-# -----------------------------
-# Page config
-# -----------------------------
 st.set_page_config(
     page_title="Movie Recommender",
     page_icon="🎬",
     layout="wide"
 )
 
-# -----------------------------
-# Paths
-# -----------------------------
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 movies_path = os.path.join(BASE_DIR, "movies.pkl")
 similarity_path = os.path.join(BASE_DIR, "similarity.pkl")
 
-# -----------------------------
-# Load movies
-# -----------------------------
 movies = pickle.load(open(movies_path, "rb"))
 
-# -----------------------------
-# Load similarity (now a small top-k dict, not a full NxN matrix,
-# so it's small enough to commit straight to GitHub)
-# -----------------------------
 @st.cache_resource
 def load_similarity():
     return pickle.load(open(similarity_path, "rb"))
 
 similarity = load_similarity()
 
-# -----------------------------
-# TMDB API KEY
-# -----------------------------
+
 API_KEY = "799827beb9851789de42414cfa1542c8"
 
-# -----------------------------
-# Poster fetch function
-# -----------------------------
 @st.cache_data
 def fetch_poster(movie_id):
     try:
@@ -62,16 +44,11 @@ def fetch_poster(movie_id):
     except Exception:
         return "https://placehold.co/300x450?text=Error"
 
-# -----------------------------
-# Recommendation function
-# -----------------------------
+
 def recommend(movie):
     try:
         movie_index = movies[movies['title'] == movie].index[0]
 
-        # similarity[movie_index] is a list of (idx, score) tuples,
-        # already sorted and limited to top-k, since this came from
-        # the top-k dict built in recommender.py
         movie_list = similarity[movie_index][:5]
 
         recommended_movies = []
@@ -89,9 +66,6 @@ def recommend(movie):
         st.error(f"Recommendation Error: {e}")
         return [], []
 
-# -----------------------------
-# UI
-# -----------------------------
 st.title("🎬 Movie Recommendation System")
 
 selected_movie = st.selectbox(
